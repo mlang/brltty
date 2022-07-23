@@ -1850,6 +1850,8 @@ in
       ;;
 esac
 
+BRLTTY_SCREEN_DRIVER([pt], [Pseudoterminal], [-lutil])
+
 AC_CHECK_HEADER([sys/shm.h], [dnl
    BRLTTY_SCREEN_DRIVER([sc], [Screen])
 ])
