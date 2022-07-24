@@ -41,6 +41,84 @@ static size_t intermediateLength = 0;
 static char parameterBuffer[64];
 static size_t parameterLength = 0;
 
+typedef struct {
+  enum {
+    INPUT_MISSING,
+    INPUT_NUMBER,
+    INPUT_STRING
+  }			type;
+  union {
+    int number;
+    char *string;
+  };
+} Parameter;
+
+static Parameter parameterList[24];
+static size_t parameterListLength = 0;
+
+static void
+logParameterList() {
+  size_t i;
+  for (i = 0; i != parameterListLength; ++i) {
+    const Parameter *param = &parameterList[i];
+    switch (param->type) {
+    case INPUT_MISSING:
+      logMessage(LOG_DEBUG, "parameter %lu: missing", i);
+      break;
+    case INPUT_STRING:
+      logMessage(LOG_DEBUG, "parameter %lu: string %s", i, param->string);
+      break;
+    case INPUT_NUMBER:
+      logMessage(LOG_DEBUG, "parameter %lu: number %d", i, param->number);
+      break;
+    default:
+      break;
+    }
+  }
+}
+
+static int
+splitParameter() {
+  char *ptr, *out;
+  Parameter *ip;
+  size_t i;
+
+  for (i = 0; i < parameterListLength; ++i) {
+    if (parameterList[i].type == INPUT_STRING)
+      free(parameterList[i].string);
+  }
+  parameterListLength = 0;
+
+  if (parameterLength == 0)
+    return 1;
+
+  ip = &parameterList[0];
+  ptr = parameterBuffer;
+  while ((out = strsep(&ptr, ";")) != NULL) {
+    if (*out == '\0')
+      ip->type = INPUT_MISSING;
+    else {
+      if (strchr(out, ':') != NULL) {
+	ip->type = INPUT_STRING;
+	ip->string = strdup(out);
+      } else {
+	char *end;
+	ip->type = INPUT_NUMBER;
+	ip->number = strtoll(out, &end, 10);
+	if (end == out || *end != '\0')
+	  return 0;
+      }
+    }
+    ip = &parameterList[++parameterListLength];
+    if (parameterListLength == ARRAY_COUNT(parameterList))
+      return 0;
+  }
+
+  logParameterList();
+
+  return 1;
+}
+
 static void
 describe_Pseudoterminal (ScreenDescription *description) {
   description->rows = rows;
@@ -360,8 +438,7 @@ csi_dispatch() {
   logMessage(LOG_DEBUG, "%s: '%c' \"%s\" \"%s\"",
 	     __func__, character, intermediateBuffer, parameterBuffer);
 
-  //  if (!input_split())
-  //  return 1;
+  if (!splitParameter()) return 1;
 
   entry = findCommand(input_csi_table, ARRAY_COUNT(input_csi_table));
 
